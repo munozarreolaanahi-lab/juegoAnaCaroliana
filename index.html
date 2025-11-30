@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <title>Gatito Adventure</title>
+    <script src="//cdn.jsdelivr.net/npm/phaser@3.11.0/dist/phaser.js"></script>
+    <style>
+        body { margin: 0; background: #000; }
+        canvas { display: block; margin: auto; }
+    </style>
+</head>
+<body>
+<script>
+// CONFIGURACIÓN
+var config = {
+    type: Phaser.AUTO,
+    width: 900,
+    height: 600,
+    physics: {
+        default: 'arcade',
+        arcade: { gravity: { y: 320 }, debug: false }
+    },
+    scene: { preload, create, update }
+};
+
+let player, stars, bombs, platforms, cursors;
+let score = 0;
+let gameOver = false;
+let scoreText;
+let bg;
+let level = 1;
+let maxLevel = 3;
+
+new Phaser.Game(config);
+
+// PRELOAD
+function preload() {
+    this.load.image('bg', 'fondo.png');
+    this.load.image('plat', 'platforms.png');
+    this.load.image('star', 'stars.png');
+    this.load.image('bomb', 'bom.png');
+    this.load.spritesheet('cat', 'gatito.png', { frameWidth: 32, frameHeight: 32 });
+}
+
+// CREATE
+function create() {
+
+    // Fondo animado
+    bg = this.add.tileSprite(450, 300, 900, 600, 'bg').setScale(1.4);
+
+    platforms = this.physics.add.staticGroup();
+    platforms.create(450, 580, 'plat').setScale(3).refreshBody();
+
+    // ❖ NUEVOS NIVELES
+    let mapas = {
+        1: [[150, 480],[350, 380],[600, 300]],
+        2: [[200, 500],[450, 420],[700, 330],[300, 240]],
+        3: [[120, 480],[330, 380],[550, 290],[780, 200],[450,120]]
+    };
+
+    mapas[level].forEach(p => platforms.create(p[0], p[1], 'plat'));
+
+    // JUGADOR
+    player = this.physics.add.sprite(100, 450, 'cat');
+    player.setBounce(0.15);
+    player.setCollideWorldBounds(true);
+
+    this.anims.create({ key: 'left', frames: this.anims.generateFrameNumbers('cat', { start: 0, end: 1 }), frameRate: 10, repeat: -1 });
+    this.anims.create({ key: 'turn', frames: [{ key: 'cat', frame: 2 }], frameRate: 20 });
+    this.anims.create({ key: 'right', frames: this.anims.generateFrameNumbers('cat', { start: 3, end: 4 }), frameRate: 10, repeat: -1 });
+
+    cursors = this.input.keyboard.createCursorKeys();
+
+    // ESTRELLAS
+    stars = this.physics.add.group({ key: 'star', repeat: 10, setXY: { x: 40, y: 0, stepX: 75 } });
+    stars.children.iterate(s => s.setBounceY(Phaser.Math.FloatBetween(0.4, 1)));
+
+    // BOMBAS
+    bombs = this.physics.add.group();
+    generarBombas(this, level * 2); // más bombas según nivel
+
+    scoreText = this.add.text(20, 20, 'Score: ' + score + ' | Nivel: ' + level, { fontSize: '32px', fill: '#fff' });
+
+    this.physics.add.collider(player, platforms);
+    this.physics.add.collider(stars, platforms);
+    this.physics.add.collider(bombs, platforms);
+    this.physics.add.overlap(player, stars, collectStar, null, this);
+    this.physics.add.collider(player, bombs, hitBomb, null, this);
+}
+
+// GENERAR BOMBAS
+function generarBombas(scene, cantidad){
+    for(let i=0;i<cantidad;i++){
+        let x = Phaser.Math.Between(50, 850);
+        let b = bombs.create(x, 20, 'bomb');
+        b.setBounce(1);
+        b.setCollideWorldBounds(true);
+        b.setVelocity(Phaser.Math.Between(-180, 180), 30);
+        b.allowGravity = false;
+    }
+}
+
+// UPDATE
+function update() {
+    if (gameOver) return;
+
+    bg.tilePositionX += 0.3;
+
+    if (cursors.left.isDown) {
+        player.setVelocityX(-160);
+        player.anims.play('left', true);
+
+    } else if (cursors.right.isDown) {
+        player.setVelocityX(160);
+        player.anims.play('right', true);
+
+    } else {
+        player.setVelocityX(0);
+        player.anims.play('turn');
+    }
+
+    if (cursors.up.isDown && player.body.touching.down) player.setVelocityY(-330);
+}
+
+// RECOGER ESTRELLA - CAMBIAR NIVEL
+function collectStar(player, star) {
+    star.disableBody(true, true);
+
+    score += 10;
+    scoreText.setText('Score: ' + score + ' | Nivel: ' + level);
+
+    if (stars.countActive(true) === 0) {
+        stars.children.iterate(s => s.enableBody(true, s.x, 0, true, true));
+
+        // más bombas cada ronda
+        generarBombas(this, 2);
+
+        if(level < maxLevel){
+            level++;
+            this.scene.restart();
+        } else {
+            mostrarVictoria.call(this);
+        }
+    }
+}
+
+// PANTALLA DE VICTORIA
+function mostrarVictoria(){
+    this.physics.pause();
+    this.add.rectangle(450,300,600,300,0x000000,0.7);
+    this.add.text(260, 250, '¡VICTORIA!', { fontSize: '80px', fill: '#00eaff', fontStyle:'bold' });
+    this.add.text(310, 330, 'Presiona F5 para reiniciar', { fontSize: '28px', fill:'#fff' });
+}
+
+// PERDER
+function hitBomb(player, bomb) {
+    this.physics.pause();
+    player.setTint(0xff0000);
+    player.anims.play('turn');
+    gameOver = true;
+
+    this.time.delayedCall(2000, () => {
+        score = 0;
+        level = 1;
+        gameOver = false;
+        this.scene.restart();
+    });
+}
+</script>
+</body>
+</html>
